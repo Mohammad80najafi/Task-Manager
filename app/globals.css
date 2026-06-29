@@ -318,10 +318,16 @@ h1 {
 }
 
 .free-works-panel {
+  position: relative;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
-  gap: 12px;
-  padding: 14px;
+  gap: 14px;
+  overflow: hidden;
+  padding: 16px;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent), transparent 18%) 0 4px, transparent 4px),
+    linear-gradient(135deg, color-mix(in srgb, var(--surface-soft), transparent 16%), transparent 58%),
+    color-mix(in srgb, var(--surface), transparent 2%);
 }
 
 .free-works-panel header,
@@ -333,61 +339,112 @@ h1 {
 
 .free-works-panel header {
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
+  padding-inline-start: 10px;
 }
 
 .free-works-panel header strong {
   color: var(--foreground);
-  font-size: 1rem;
+  font-size: clamp(1.05rem, 1.3vw, 1.28rem);
   font-weight: 850;
+  line-height: 1.5;
+}
+
+.free-works-panel header p {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.free-works-panel header p::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px var(--accent-soft);
+  content: "";
 }
 
 .free-works-panel header > span {
   display: grid;
-  min-width: 34px;
-  height: 34px;
+  min-width: 42px;
+  height: 42px;
   place-items: center;
-  border-radius: 999px;
-  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 52%);
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent-soft), transparent 4%), transparent),
+    var(--surface-strong);
   color: var(--accent-strong);
+  box-shadow: inset 0 -1px 0 var(--line);
   font-weight: 850;
 }
 
 .free-work-form {
-  gap: 8px;
+  min-height: 54px;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-strong);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--foreground), transparent 94%);
 }
 
 .free-work-form input {
   min-width: 0;
   flex: 1;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 15px 16px;
+}
+
+.free-work-form input:focus-visible {
+  outline-offset: -3px;
 }
 
 .free-work-form button {
-  min-height: 44px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--accent);
+  align-self: stretch;
+  min-width: 104px;
+  min-height: 52px;
+  border: 0;
+  border-inline-start: 1px solid color-mix(in srgb, #17120a, transparent 78%);
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, var(--accent-strong), var(--accent));
   color: #17120a;
-  padding: 8px 16px;
+  padding: 8px 18px;
   font-weight: 850;
+  transition:
+    filter 160ms ease,
+    transform 160ms ease;
+}
+
+.free-work-form button:hover {
+  filter: brightness(1.04);
 }
 
 .free-work-list {
-  display: flex;
-  gap: 8px;
-  min-height: 48px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 10px;
+  min-height: 62px;
+  max-height: 152px;
+  overflow-y: auto;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding: 1px 1px 4px;
   scrollbar-color: var(--line-strong) transparent;
 }
 
 .free-work-card {
-  flex: 0 0 min(240px, 72vw);
-  gap: 9px;
+  min-width: 0;
+  gap: 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--surface-strong);
-  padding: 10px;
+  background:
+    linear-gradient(90deg, var(--surface-soft), var(--surface-strong));
+  padding: 11px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--foreground), transparent 95%);
   transition:
     transform 160ms ease,
     border-color 160ms ease,
@@ -395,16 +452,19 @@ h1 {
 }
 
 .free-work-card:hover {
-  transform: translateY(-1px);
-  border-color: var(--line-strong);
-  background: var(--surface-soft);
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent), transparent 46%);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent-soft), var(--surface-soft) 72%), var(--surface-strong));
 }
 
 .free-work-card > span {
-  width: 9px;
-  height: 9px;
+  width: 13px;
+  height: 30px;
   border-radius: 999px;
-  background: var(--accent);
+  background:
+    radial-gradient(circle, var(--accent) 1.5px, transparent 2px) 50% 4px / 7px 7px;
+  opacity: 0.9;
 }
 
 .free-work-card strong {
@@ -419,18 +479,27 @@ h1 {
 .free-work-card button {
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: transparent;
+  background: color-mix(in srgb, var(--surface), transparent 16%);
   color: var(--muted);
-  padding: 6px 8px;
+  padding: 7px 9px;
   font-size: 0.75rem;
   font-weight: 800;
 }
 
+.free-work-card button:hover {
+  border-color: color-mix(in srgb, var(--danger), transparent 50%);
+  color: var(--danger);
+}
+
 .free-work-empty {
   display: grid;
-  min-height: 44px;
+  min-height: 56px;
   margin: 0;
   align-items: center;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-strong), transparent 40%);
+  padding: 12px 14px;
   color: var(--subtle);
 }
 
