@@ -3,6 +3,7 @@
 import {
   DragEvent,
   FormEvent,
+  PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useMemo,
@@ -273,18 +274,23 @@ export function WeeklyBoard() {
   const [weekStart, setWeekStart] = useState(() => getSaturdayStart(new Date()));
   const [tasks, setTasks] = useState<Task[]>([]);
   const [draft, setDraft] = useState(() => emptyDraft(toLocalIso(new Date())));
+  const [freeWorkTitle, setFreeWorkTitle] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
-  const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "all">("all");
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverDay, setDragOverDay] = useState<string | null>(null);
+  const [isBoardPanning, setIsBoardPanning] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [storageState, setStorageState] = useState<StorageState>("checking");
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
   const [calendarYear, setCalendarYear] = useState(() => getPersianDateParts(new Date()).year);
   const lastSyncedTasks = useRef("");
+  const boardScrollRef = useRef<HTMLDivElement | null>(null);
+  const boardPanRef = useRef({
+    pointerId: -1,
+    startX: 0,
+    scrollLeft: 0,
+  });
 
   const weekDays = useMemo(
     () =>
@@ -323,26 +329,20 @@ export function WeeklyBoard() {
     return map;
   }, [tasks]);
 
-  const filteredTasks = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase("fa-IR");
-
-    return tasks.filter((task) => {
-      if (!selectedWeekIsoSet.has(task.dueDate)) return false;
-      if (statusFilter !== "all" && task.status !== statusFilter) return false;
-      if (priorityFilter !== "all" && task.priority !== priorityFilter) return false;
-      if (!normalizedQuery) return true;
-
-      return `${task.title} ${task.description}`
-        .toLocaleLowerCase("fa-IR")
-        .includes(normalizedQuery);
-    });
-  }, [priorityFilter, query, selectedWeekIsoSet, statusFilter, tasks]);
+  const weekTasks = useMemo(
+    () => tasks.filter((task) => selectedWeekIsoSet.has(task.dueDate)),
+    [selectedWeekIsoSet, tasks],
+  );
+  const freeWorks = useMemo(
+    () => tasks.filter((task) => !task.dueDate),
+    [tasks],
+  );
 
   const tasksByDay = useMemo(() => {
     const map = new Map<string, Task[]>();
     weekDays.forEach((day) => map.set(day.iso, []));
 
-    filteredTasks.forEach((task) => {
+    weekTasks.forEach((task) => {
       const dayTasks = map.get(task.dueDate);
       if (dayTasks) dayTasks.push(task);
     });
@@ -352,17 +352,7 @@ export function WeeklyBoard() {
     });
 
     return map;
-  }, [filteredTasks, weekDays]);
-
-  const stats = useMemo(() => {
-    const weekTasks = tasks.filter((task) => selectedWeekIsoSet.has(task.dueDate));
-    const done = weekTasks.filter((task) => task.status === "done").length;
-    const doing = weekTasks.filter((task) => task.status === "doing").length;
-    const high = weekTasks.filter((task) => task.priority === "high").length;
-    const progress = weekTasks.length ? Math.round((done / weekTasks.length) * 100) : 0;
-
-    return { total: weekTasks.length, done, doing, high, progress };
-  }, [selectedWeekIsoSet, tasks]);
+  }, [weekDays, weekTasks]);
 
   useEffect(() => {
     let cancelled = false;
@@ -496,6 +486,28 @@ export function WeeklyBoard() {
     resetDraft(draft.dueDate);
   };
 
+  const handleFreeWorkSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const title = freeWorkTitle.trim();
+    if (!title) return;
+
+    setTasks((currentTasks) => [
+      {
+        id: makeId(),
+        title,
+        description: "",
+        dueDate: "",
+        time: "",
+        status: "todo",
+        priority: "normal",
+        createdAt: new Date().toISOString(),
+      },
+      ...currentTasks,
+    ]);
+    setFreeWorkTitle("");
+  };
+
   const updateTask = (taskId: string, changes: Partial<Task>) => {
     setTasks((currentTasks) =>
       currentTasks.map((task) => (task.id === taskId ? { ...task, ...changes } : task)),
@@ -526,6 +538,42 @@ export function WeeklyBoard() {
     setDragOverDay(null);
   };
 
+  const handleBoardPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+
+    const target = event.target as HTMLElement;
+    if (target.closest("article, button, input, textarea, select, a")) return;
+
+    const scroller = boardScrollRef.current;
+    if (!scroller) return;
+
+    boardPanRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      scrollLeft: scroller.scrollLeft,
+    };
+    setIsBoardPanning(true);
+    scroller.setPointerCapture(event.pointerId);
+  };
+
+  const handleBoardPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const scroller = boardScrollRef.current;
+    if (!scroller || boardPanRef.current.pointerId !== event.pointerId) return;
+
+    const deltaX = event.clientX - boardPanRef.current.startX;
+    scroller.scrollLeft = boardPanRef.current.scrollLeft - deltaX;
+  };
+
+  const stopBoardPanning = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const scroller = boardScrollRef.current;
+    if (scroller?.hasPointerCapture(event.pointerId)) {
+      scroller.releasePointerCapture(event.pointerId);
+    }
+
+    boardPanRef.current.pointerId = -1;
+    setIsBoardPanning(false);
+  };
+
   const selectCalendarDate = (day: PersianCalendarDay) => {
     setWeekStart(getSaturdayStart(day.date));
     setDraft((current) => ({ ...current, dueDate: day.iso }));
@@ -552,7 +600,11 @@ export function WeeklyBoard() {
         </div>
 
         <div className="top-actions">
-          <span className={`storage-pill storage-${storageState}`}>
+          <span
+            className={`storage-pill storage-${storageState}`}
+            tabIndex={0}
+            data-tooltip="داده ها در localstorage مرورگر ذخیره میشود"
+          >
             {storageLabel[storageState]}
           </span>
           <button
@@ -580,22 +632,53 @@ export function WeeklyBoard() {
           <span>{weekRangeLabel}</span>
         </button>
 
-        <div className="stats-grid" aria-label="آمار هفته">
-          <Stat label="کل کارها" value={stats.total} />
-          <Stat label="در جریان" value={stats.doing} />
-          <Stat label="اولویت زیاد" value={stats.high} />
-          <Stat label="انجام شده" value={stats.done} />
-        </div>
+        <section className="free-works-panel" aria-label="کارهای آزاد">
+          <header>
+            <div>
+              <p>کارهای آزاد</p>
+              <strong>بدون روز و ساعت مشخص</strong>
+            </div>
+            <span>{formatCount(freeWorks.length)}</span>
+          </header>
 
-        <div className="progress-block">
-          <div>
-            <span>پیشرفت هفته</span>
-            <strong>{formatCount(stats.progress)}٪</strong>
+          <form className="free-work-form" onSubmit={handleFreeWorkSubmit}>
+            <input
+              value={freeWorkTitle}
+              onChange={(event) => setFreeWorkTitle(event.target.value)}
+              placeholder="کاری را بنویس و بعدا روی یک روز رها کن"
+              aria-label="عنوان کار آزاد"
+            />
+            <button type="submit">افزودن</button>
+          </form>
+
+          <div className="free-work-list">
+            {freeWorks.length ? (
+              freeWorks.map((task) => (
+                <article
+                  className="free-work-card"
+                  draggable
+                  key={task.id}
+                  onDragStart={(event: DragEvent<HTMLElement>) => {
+                    event.dataTransfer.effectAllowed = "move";
+                    setDraggedId(task.id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedId(null);
+                    setDragOverDay(null);
+                  }}
+                >
+                  <span aria-hidden="true" />
+                  <strong>{task.title}</strong>
+                  <button type="button" onClick={() => deleteTask(task.id)}>
+                    حذف
+                  </button>
+                </article>
+              ))
+            ) : (
+              <p className="free-work-empty">کارهای بدون زمان اینجا می مانند تا به یک روز منتقل شوند.</p>
+            )}
           </div>
-          <div className="progress-track">
-            <span style={{ width: `${stats.progress}%` }} />
-          </div>
-        </div>
+        </section>
       </section>
 
       <section className="workspace">
@@ -688,53 +771,6 @@ export function WeeklyBoard() {
               {editingId ? "ذخیره تغییرات" : "افزودن به هفته"}
             </button>
           </form>
-
-          <div className="filters-panel">
-            <div className="panel-heading">
-              <p>جستجو و فیلتر</p>
-            </div>
-
-            <label>
-              جستجو
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="جستجو در عنوان یا توضیح"
-              />
-            </label>
-
-            <label>
-              وضعیت
-              <select
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value as TaskStatus | "all")}
-              >
-                <option value="all">همه وضعیت ها</option>
-                {STATUS_OPTIONS.map((status) => (
-                  <option key={status} value={status}>
-                    {STATUS_LABELS[status]}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              اولویت
-              <select
-                value={priorityFilter}
-                onChange={(event) =>
-                  setPriorityFilter(event.target.value as TaskPriority | "all")
-                }
-              >
-                <option value="all">همه اولویت ها</option>
-                {PRIORITY_OPTIONS.map((priority) => (
-                  <option key={priority} value={priority}>
-                    {PRIORITY_LABELS[priority]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
         </aside>
 
         <section className="board-zone" aria-label="برد هفتگی">
@@ -777,7 +813,17 @@ export function WeeklyBoard() {
             ))}
           </div>
 
-          <div className="board-scroll">
+          <div
+            className={`board-scroll ${isBoardPanning ? "is-panning" : ""}`}
+            ref={boardScrollRef}
+            onPointerDown={handleBoardPointerDown}
+            onPointerMove={handleBoardPointerMove}
+            onPointerUp={stopBoardPanning}
+            onPointerCancel={stopBoardPanning}
+            onPointerLeave={(event) => {
+              if (isBoardPanning) stopBoardPanning(event);
+            }}
+          >
             <div className="week-board">
               {weekDays.map((day) => {
                 const dayTasks = tasksByDay.get(day.iso) ?? [];
@@ -822,7 +868,7 @@ export function WeeklyBoard() {
                           >
                             <div className="task-card-top">
                               <span className="priority-dot" />
-                              <time>{task.time}</time>
+                              <time>{task.time || "بدون ساعت"}</time>
                             </div>
 
                             <h2>{task.title}</h2>
@@ -980,11 +1026,3 @@ export function WeeklyBoard() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="stat-card">
-      <span>{label}</span>
-      <strong>{formatCount(value)}</strong>
-    </div>
-  );
-}
