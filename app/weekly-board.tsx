@@ -53,7 +53,15 @@ type PersianCalendarMonth = {
 
 const STORAGE_KEY = "haftehnegar.tasks.v1";
 const THEME_KEY = "haftehnegar.theme";
-const WEEK_DAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
+const WEEK_DAYS = [
+  "شنبه",
+  "یکشنبه",
+  "دوشنبه",
+  "سه شنبه",
+  "چهارشنبه",
+  "پنجشنبه",
+  "جمعه",
+];
 const WEEK_DAYS_SHORT = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
 const PERSIAN_MONTH_NAMES = [
   "فروردین",
@@ -119,7 +127,9 @@ function normalizeDigits(value: string) {
 function getPersianDateParts(date: Date) {
   const parts = persianPartsFormatter.formatToParts(date);
   const getPart = (type: Intl.DateTimeFormatPartTypes) =>
-    Number(normalizeDigits(parts.find((part) => part.type === type)?.value ?? "0"));
+    Number(
+      normalizeDigits(parts.find((part) => part.type === type)?.value ?? "0"),
+    );
 
   return {
     year: getPart("year"),
@@ -271,7 +281,9 @@ function formatCount(value: number) {
 }
 
 export function WeeklyBoard() {
-  const [weekStart, setWeekStart] = useState(() => getSaturdayStart(new Date()));
+  const [weekStart, setWeekStart] = useState(() =>
+    getSaturdayStart(new Date()),
+  );
   const [tasks, setTasks] = useState<Task[]>([]);
   const [draft, setDraft] = useState(() => emptyDraft(toLocalIso(new Date())));
   const [freeWorkTitle, setFreeWorkTitle] = useState("");
@@ -283,7 +295,10 @@ export function WeeklyBoard() {
   const [storageState, setStorageState] = useState<StorageState>("checking");
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
-  const [calendarYear, setCalendarYear] = useState(() => getPersianDateParts(new Date()).year);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [calendarYear, setCalendarYear] = useState(
+    () => getPersianDateParts(new Date()).year,
+  );
   const lastSyncedTasks = useRef("");
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const boardPanRef = useRef({
@@ -318,7 +333,10 @@ export function WeeklyBoard() {
     () => new Set(weekDays.map((day) => day.iso)),
     [weekDays],
   );
-  const yearMonths = useMemo(() => makePersianYearMonths(calendarYear), [calendarYear]);
+  const yearMonths = useMemo(
+    () => makePersianYearMonths(calendarYear),
+    [calendarYear],
+  );
   const taskCountByDate = useMemo(() => {
     const map = new Map<string, number>();
 
@@ -353,6 +371,10 @@ export function WeeklyBoard() {
 
     return map;
   }, [weekDays, weekTasks]);
+  const selectedTask = useMemo(
+    () => tasks.find((task) => task.id === selectedTaskId) ?? null,
+    [selectedTaskId, tasks],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -363,7 +385,8 @@ export function WeeklyBoard() {
       const savedTheme = localStorage.getItem(THEME_KEY);
       const nextTheme = savedTheme === "light" ? "light" : "dark";
       const storedTasks = parseStoredTasks(localStorage.getItem(STORAGE_KEY));
-      const initialTasks = storedTasks ?? makeInitialTasks(getSaturdayStart(new Date()));
+      const initialTasks =
+        storedTasks ?? makeInitialTasks(getSaturdayStart(new Date()));
 
       setTheme(nextTheme);
       document.documentElement.dataset.theme = nextTheme;
@@ -376,7 +399,9 @@ export function WeeklyBoard() {
           if (!response.ok) throw new Error("MongoDB is not configured");
           const payload = (await response.json()) as { tasks?: Task[] };
           if (!cancelled && Array.isArray(payload.tasks)) {
-            const nextTasks = payload.tasks.length ? payload.tasks : initialTasks;
+            const nextTasks = payload.tasks.length
+              ? payload.tasks
+              : initialTasks;
             lastSyncedTasks.current = JSON.stringify(nextTasks);
             setTasks(nextTasks);
             setStorageState("mongo");
@@ -428,11 +453,17 @@ export function WeeklyBoard() {
   }, [hasHydrated, storageState, tasks]);
 
   useEffect(() => {
-    if (!isDateModalOpen) return;
+    if (!isDateModalOpen && !selectedTask) return;
 
     const previousOverflow = document.body.style.overflow;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsDateModalOpen(false);
+      if (event.key !== "Escape") return;
+
+      if (selectedTask) {
+        setSelectedTaskId(null);
+      } else {
+        setIsDateModalOpen(false);
+      }
     };
 
     document.body.style.overflow = "hidden";
@@ -442,7 +473,7 @@ export function WeeklyBoard() {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isDateModalOpen]);
+  }, [isDateModalOpen, selectedTask]);
 
   const resetDraft = useCallback(
     (dueDate = draft.dueDate) => {
@@ -510,17 +541,23 @@ export function WeeklyBoard() {
 
   const updateTask = (taskId: string, changes: Partial<Task>) => {
     setTasks((currentTasks) =>
-      currentTasks.map((task) => (task.id === taskId ? { ...task, ...changes } : task)),
+      currentTasks.map((task) =>
+        task.id === taskId ? { ...task, ...changes } : task,
+      ),
     );
   };
 
   const deleteTask = (taskId: string) => {
-    setTasks((currentTasks) => currentTasks.filter((task) => task.id !== taskId));
+    setTasks((currentTasks) =>
+      currentTasks.filter((task) => task.id !== taskId),
+    );
+    if (selectedTaskId === taskId) setSelectedTaskId(null);
     if (editingId === taskId) resetDraft();
   };
 
   const editTask = (task: Task) => {
     setEditingId(task.id);
+    setSelectedTaskId(null);
     setDraft({
       title: task.title,
       description: task.description,
@@ -603,17 +640,19 @@ export function WeeklyBoard() {
           <span
             className={`storage-pill storage-${storageState}`}
             tabIndex={0}
-            data-tooltip="داده ها در localstorage مرورگر ذخیره میشود"
-          >
+            data-tooltip="داده ها در localstorage مرورگر ذخیره میشود">
             {storageLabel[storageState]}
           </span>
           <button
             className="icon-button"
             type="button"
-            onClick={() => setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"))}
+            onClick={() =>
+              setTheme((currentTheme) =>
+                currentTheme === "dark" ? "light" : "dark",
+              )
+            }
             aria-label="تغییر حالت روشن و تاریک"
-            title="تغییر حالت روشن و تاریک"
-          >
+            title="تغییر حالت روشن و تاریک">
             {theme === "dark" ? "☾" : "☼"}
           </button>
         </div>
@@ -625,8 +664,7 @@ export function WeeklyBoard() {
           type="button"
           onClick={() => setIsDateModalOpen(true)}
           aria-haspopup="dialog"
-          aria-expanded={isDateModalOpen}
-        >
+          aria-expanded={isDateModalOpen}>
           <p>امروز</p>
           <strong>{fullDateFormatter.format(new Date())}</strong>
           <span>{weekRangeLabel}</span>
@@ -634,7 +672,7 @@ export function WeeklyBoard() {
 
         <section className="free-works-panel" aria-label="کارهای آزاد">
           <header>
-            <div>
+            <div className="flex items-center gap-2">
               <p>کارهای آزاد</p>
               <strong>بدون روز و ساعت مشخص</strong>
             </div>
@@ -665,8 +703,7 @@ export function WeeklyBoard() {
                   onDragEnd={() => {
                     setDraggedId(null);
                     setDragOverDay(null);
-                  }}
-                >
+                  }}>
                   <span aria-hidden="true" />
                   <strong>{task.title}</strong>
                   <button type="button" onClick={() => deleteTask(task.id)}>
@@ -675,7 +712,9 @@ export function WeeklyBoard() {
                 </article>
               ))
             ) : (
-              <p className="free-work-empty">کارهای بدون زمان اینجا می مانند تا به یک روز منتقل شوند.</p>
+              <p className="free-work-empty">
+                کارهای بدون زمان اینجا می مانند تا به یک روز منتقل شوند.
+              </p>
             )}
           </div>
         </section>
@@ -687,7 +726,10 @@ export function WeeklyBoard() {
             <div className="panel-heading">
               <p>{editingId ? "ویرایش کار" : "کار جدید"}</p>
               {editingId ? (
-                <button className="text-button" type="button" onClick={() => resetDraft()}>
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => resetDraft()}>
                   انصراف
                 </button>
               ) : null}
@@ -697,7 +739,12 @@ export function WeeklyBoard() {
               عنوان
               <input
                 value={draft.title}
-                onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    title: event.target.value,
+                  }))
+                }
                 placeholder="مثلا جلسه برنامه ریزی"
               />
             </label>
@@ -707,7 +754,10 @@ export function WeeklyBoard() {
               <textarea
                 value={draft.description}
                 onChange={(event) =>
-                  setDraft((current) => ({ ...current, description: event.target.value }))
+                  setDraft((current) => ({
+                    ...current,
+                    description: event.target.value,
+                  }))
                 }
                 placeholder="جزئیات لازم برای انجام کار"
                 rows={3}
@@ -720,9 +770,11 @@ export function WeeklyBoard() {
                 <select
                   value={draft.dueDate}
                   onChange={(event) =>
-                    setDraft((current) => ({ ...current, dueDate: event.target.value }))
-                  }
-                >
+                    setDraft((current) => ({
+                      ...current,
+                      dueDate: event.target.value,
+                    }))
+                  }>
                   {weekDays.map((day) => (
                     <option key={day.iso} value={day.iso}>
                       {day.label}، {day.jalali}
@@ -736,7 +788,12 @@ export function WeeklyBoard() {
                 <input
                   type="time"
                   value={draft.time}
-                  onChange={(event) => setDraft((current) => ({ ...current, time: event.target.value }))}
+                  onChange={(event) =>
+                    setDraft((current) => ({
+                      ...current,
+                      time: event.target.value,
+                    }))
+                  }
                 />
               </label>
             </div>
@@ -747,8 +804,9 @@ export function WeeklyBoard() {
                   key={status}
                   className={draft.status === status ? "active" : ""}
                   type="button"
-                  onClick={() => setDraft((current) => ({ ...current, status }))}
-                >
+                  onClick={() =>
+                    setDraft((current) => ({ ...current, status }))
+                  }>
                   {STATUS_LABELS[status]}
                 </button>
               ))}
@@ -760,8 +818,9 @@ export function WeeklyBoard() {
                   key={priority}
                   className={draft.priority === priority ? "active" : ""}
                   type="button"
-                  onClick={() => setDraft((current) => ({ ...current, priority }))}
-                >
+                  onClick={() =>
+                    setDraft((current) => ({ ...current, priority }))
+                  }>
                   {PRIORITY_LABELS[priority]}
                 </button>
               ))}
@@ -780,7 +839,9 @@ export function WeeklyBoard() {
               <strong>{weekRangeLabel}</strong>
             </div>
             <div className="week-controls">
-              <button type="button" onClick={() => setWeekStart((date) => addDays(date, -7))}>
+              <button
+                type="button"
+                onClick={() => setWeekStart((date) => addDays(date, -7))}>
                 هفته قبل
               </button>
               <button
@@ -788,12 +849,16 @@ export function WeeklyBoard() {
                 onClick={() => {
                   const today = new Date();
                   setWeekStart(getSaturdayStart(today));
-                  setDraft((current) => ({ ...current, dueDate: toLocalIso(today) }));
-                }}
-              >
+                  setDraft((current) => ({
+                    ...current,
+                    dueDate: toLocalIso(today),
+                  }));
+                }}>
                 امروز
               </button>
-              <button type="button" onClick={() => setWeekStart((date) => addDays(date, 7))}>
+              <button
+                type="button"
+                onClick={() => setWeekStart((date) => addDays(date, 7))}>
                 هفته بعد
               </button>
             </div>
@@ -805,8 +870,9 @@ export function WeeklyBoard() {
                 key={day.iso}
                 className={day.iso === todayIso ? "today" : ""}
                 type="button"
-                onClick={() => setDraft((current) => ({ ...current, dueDate: day.iso }))}
-              >
+                onClick={() =>
+                  setDraft((current) => ({ ...current, dueDate: day.iso }))
+                }>
                 <span>{day.label}</span>
                 <strong>{day.jalali}</strong>
               </button>
@@ -822,8 +888,7 @@ export function WeeklyBoard() {
             onPointerCancel={stopBoardPanning}
             onPointerLeave={(event) => {
               if (isBoardPanning) stopBoardPanning(event);
-            }}
-          >
+            }}>
             <div className="week-board">
               {weekDays.map((day) => {
                 const dayTasks = tasksByDay.get(day.iso) ?? [];
@@ -840,8 +905,7 @@ export function WeeklyBoard() {
                       setDragOverDay(day.iso);
                     }}
                     onDragLeave={() => setDragOverDay(null)}
-                    onDrop={() => handleDrop(day.iso)}
-                  >
+                    onDrop={() => handleDrop(day.iso)}>
                     <header>
                       <div>
                         <p>{day.label}</p>
@@ -857,6 +921,18 @@ export function WeeklyBoard() {
                             key={task.id}
                             className={`task-card priority-${task.priority} status-${task.status}`}
                             draggable
+                            role="button"
+                            tabIndex={0}
+                            aria-label={task.title}
+                            onClick={() => setSelectedTaskId(task.id)}
+                            onKeyDown={(event) => {
+                              if (event.key !== "Enter" && event.key !== " ") {
+                                return;
+                              }
+
+                              event.preventDefault();
+                              setSelectedTaskId(task.id);
+                            }}
                             onDragStart={(event: DragEvent<HTMLElement>) => {
                               event.dataTransfer.effectAllowed = "move";
                               setDraggedId(task.id);
@@ -864,15 +940,16 @@ export function WeeklyBoard() {
                             onDragEnd={() => {
                               setDraggedId(null);
                               setDragOverDay(null);
-                            }}
-                          >
+                            }}>
                             <div className="task-card-top">
                               <span className="priority-dot" />
                               <time>{task.time || "بدون ساعت"}</time>
                             </div>
 
                             <h2>{task.title}</h2>
-                            {task.description ? <p>{task.description}</p> : null}
+                            {task.description ? (
+                              <p>{task.description}</p>
+                            ) : null}
 
                             <div className="task-meta">
                               <span>{STATUS_LABELS[task.status]}</span>
@@ -887,18 +964,21 @@ export function WeeklyBoard() {
                                   updateTask(task.id, {
                                     status: event.target.value as TaskStatus,
                                   })
-                                }
-                              >
+                                }>
                                 {STATUS_OPTIONS.map((status) => (
                                   <option key={status} value={status}>
                                     {STATUS_LABELS[status]}
                                   </option>
                                 ))}
                               </select>
-                              <button type="button" onClick={() => editTask(task)}>
+                              <button
+                                type="button"
+                                onClick={() => editTask(task)}>
                                 ویرایش
                               </button>
-                              <button type="button" onClick={() => deleteTask(task.id)}>
+                              <button
+                                type="button"
+                                onClick={() => deleteTask(task.id)}>
                                 حذف
                               </button>
                             </div>
@@ -908,8 +988,12 @@ export function WeeklyBoard() {
                         <button
                           className="empty-day"
                           type="button"
-                          onClick={() => setDraft((current) => ({ ...current, dueDate: day.iso }))}
-                        >
+                          onClick={() =>
+                            setDraft((current) => ({
+                              ...current,
+                              dueDate: day.iso,
+                            }))
+                          }>
                           افزودن کار برای {day.label}
                         </button>
                       )}
@@ -926,32 +1010,37 @@ export function WeeklyBoard() {
         <div
           className="modal-backdrop"
           role="presentation"
-          onMouseDown={() => setIsDateModalOpen(false)}
-        >
+          onMouseDown={() => setIsDateModalOpen(false)}>
           <section
             className="date-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="date-modal-title"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
+            onMouseDown={(event) => event.stopPropagation()}>
             <header className="date-modal-header">
               <div>
                 <p>نمای سال کامل</p>
-                <h2 id="date-modal-title">تقویم سال {numberFormatter.format(calendarYear)}</h2>
+                <h2 id="date-modal-title">
+                  تقویم سال {numberFormatter.format(calendarYear)}
+                </h2>
               </div>
 
               <div className="date-modal-actions">
-                <button type="button" onClick={() => setCalendarYear((year) => year - 1)}>
+                <button
+                  type="button"
+                  onClick={() => setCalendarYear((year) => year - 1)}>
                   سال قبل
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCalendarYear(getPersianDateParts(new Date()).year)}
-                >
+                  onClick={() =>
+                    setCalendarYear(getPersianDateParts(new Date()).year)
+                  }>
                   امسال
                 </button>
-                <button type="button" onClick={() => setCalendarYear((year) => year + 1)}>
+                <button
+                  type="button"
+                  onClick={() => setCalendarYear((year) => year + 1)}>
                   سال بعد
                 </button>
                 <button
@@ -959,8 +1048,7 @@ export function WeeklyBoard() {
                   type="button"
                   onClick={() => setIsDateModalOpen(false)}
                   aria-label="بستن تقویم"
-                  title="بستن تقویم"
-                >
+                  title="بستن تقویم">
                   ×
                 </button>
               </div>
@@ -991,7 +1079,10 @@ export function WeeklyBoard() {
 
                     <div className="month-grid">
                       {Array.from({ length: month.firstOffset }, (_, index) => (
-                        <span className="month-empty" key={`empty-${month.month}-${index}`} />
+                        <span
+                          className="month-empty"
+                          key={`empty-${month.month}-${index}`}
+                        />
                       ))}
                       {month.days.map((day) => {
                         const count = taskCountByDate.get(day.iso) ?? 0;
@@ -1007,9 +1098,10 @@ export function WeeklyBoard() {
                             } ${isDraftDate ? "is-draft-date" : ""}`}
                             type="button"
                             onClick={() => selectCalendarDate(day)}
-                            aria-label={`${day.persianDay} ${month.name} ${day.persianYear}`}
-                          >
-                            <span>{numberFormatter.format(day.persianDay)}</span>
+                            aria-label={`${day.persianDay} ${month.name} ${day.persianYear}`}>
+                            <span>
+                              {numberFormatter.format(day.persianDay)}
+                            </span>
                             {count ? <small>{formatCount(count)}</small> : null}
                           </button>
                         );
@@ -1022,7 +1114,81 @@ export function WeeklyBoard() {
           </section>
         </div>
       ) : null}
+
+      {selectedTask ? (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setSelectedTaskId(null)}>
+          <section
+            className="task-detail-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="task-detail-title"
+            onMouseDown={(event) => event.stopPropagation()}>
+            <header
+              className={`task-detail-header task-detail-priority-${selectedTask.priority}`}>
+              <div>
+                <p>{STATUS_LABELS[selectedTask.status]}</p>
+                <h2 id="task-detail-title">{selectedTask.title}</h2>
+              </div>
+              <button
+                className="close-button"
+                type="button"
+                onClick={() => setSelectedTaskId(null)}
+                aria-label="بستن جزئیات کار"
+                title="بستن جزئیات کار">
+                ×
+              </button>
+            </header>
+
+            <div className="task-detail-body">
+              <dl className="task-detail-grid">
+                <div>
+                  <dt>زمان</dt>
+                  <dd>{selectedTask.time || "بدون ساعت"}</dd>
+                </div>
+                <div>
+                  <dt>روز</dt>
+                  <dd>
+                    {weekDays.find((day) => day.iso === selectedTask.dueDate)
+                      ?.label ?? "بدون روز"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>تاریخ</dt>
+                  <dd>
+                    {weekDays.find((day) => day.iso === selectedTask.dueDate)
+                      ?.jalali ?? "مشخص نشده"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>اولویت</dt>
+                  <dd>{PRIORITY_LABELS[selectedTask.priority]}</dd>
+                </div>
+              </dl>
+
+              <section className="task-detail-description">
+                <p>شرح کار</p>
+                <strong>
+                  {selectedTask.description || "برای این کار توضیحی ثبت نشده است."}
+                </strong>
+              </section>
+            </div>
+
+            <footer className="task-detail-actions">
+              <button type="button" onClick={() => editTask(selectedTask)}>
+                ویرایش
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteTask(selectedTask.id)}>
+                حذف
+              </button>
+            </footer>
+          </section>
+        </div>
+      ) : null}
     </main>
   );
 }
-
