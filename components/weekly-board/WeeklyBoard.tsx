@@ -12,6 +12,7 @@ import {
 } from "react";
 import { BoardZone } from "./BoardZone";
 import { DateModal } from "./DateModal";
+import { DesktopNoticeModal } from "./DesktopNoticeModal";
 import { HeroPanel } from "./HeroPanel";
 import { TaskDetailModal } from "./TaskDetailModal";
 import { TaskFormPanel } from "./TaskFormPanel";
@@ -32,7 +33,12 @@ import {
   parseStoredTasks,
   sortTasks,
 } from "./task-utils";
-import type { PersianCalendarDay, Task, TaskStatus, StorageState } from "./types";
+import type {
+  PersianCalendarDay,
+  Task,
+  TaskStatus,
+  StorageState,
+} from "./types";
 
 export function WeeklyBoard() {
   const [weekStart, setWeekStart] = useState(() =>
@@ -49,6 +55,7 @@ export function WeeklyBoard() {
   const [storageState, setStorageState] = useState<StorageState>("checking");
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
+  const [isDesktopNoticeOpen, setIsDesktopNoticeOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [calendarYear, setCalendarYear] = useState(
     () => getPersianDateParts(new Date()).year,
@@ -171,6 +178,14 @@ export function WeeklyBoard() {
   }, []);
 
   useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setIsDesktopNoticeOpen(true);
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     if (hasHydrated) {
       localStorage.setItem(THEME_KEY, theme);
@@ -206,13 +221,15 @@ export function WeeklyBoard() {
   }, [hasHydrated, storageState, tasks]);
 
   useEffect(() => {
-    if (!isDateModalOpen && !selectedTask) return;
+    if (!isDateModalOpen && !selectedTask && !isDesktopNoticeOpen) return;
 
     const previousOverflow = document.body.style.overflow;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
 
-      if (selectedTask) {
+      if (isDesktopNoticeOpen) {
+        setIsDesktopNoticeOpen(false);
+      } else if (selectedTask) {
         setSelectedTaskId(null);
       } else {
         setIsDateModalOpen(false);
@@ -226,7 +243,7 @@ export function WeeklyBoard() {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isDateModalOpen, selectedTask]);
+  }, [isDateModalOpen, isDesktopNoticeOpen, selectedTask]);
 
   const resetDraft = useCallback(
     (dueDate = draft.dueDate) => {
@@ -484,6 +501,10 @@ export function WeeklyBoard() {
           onDelete={deleteTask}
           onEdit={editTask}
         />
+      ) : null}
+
+      {isDesktopNoticeOpen ? (
+        <DesktopNoticeModal onClose={() => setIsDesktopNoticeOpen(false)} />
       ) : null}
     </main>
   );
